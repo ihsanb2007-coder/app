@@ -73,12 +73,38 @@ class _BlockerScreenState extends State<BlockerScreen> {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   health.reelsFeedBlockingSupported
-                      ? 'Android supports UsageStats, Accessibility-based app & Reels/Shorts feed blocking, and Notification triage.'
+                      ? 'Enable both Accessibility Service & Usage Access below so FOCUS HQ can detect YouTube Shorts, Instagram Reels, and daily app limits.'
                       : 'On ${health.platformName}, OS-level app/domain shielding is used where supported. In-app Reels/Shorts feed filtering is an Android-only capability.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppColors.slate500,
                   ),
                 ),
+                if (health.reelsFeedBlockingSupported &&
+                    (!health.accessibilityOrScreenTimeGranted ||
+                        !health.usageAccessGranted)) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      if (!health.accessibilityOrScreenTimeGranted)
+                        FilledButton.tonalIcon(
+                          onPressed: () => widget.state.openPermissionSettings(
+                            'accessibility',
+                          ),
+                          icon: const Icon(Icons.accessibility_new, size: 18),
+                          label: const Text('Enable Accessibility'),
+                        ),
+                      if (!health.usageAccessGranted)
+                        FilledButton.tonalIcon(
+                          onPressed: () =>
+                              widget.state.openPermissionSettings('usage'),
+                          icon: const Icon(Icons.query_stats, size: 18),
+                          label: const Text('Enable Usage Access'),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -92,11 +118,21 @@ class _BlockerScreenState extends State<BlockerScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'App & Reels/Shorts Blocker',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'App & Reels/Shorts Blocker',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: widget.state.syncInstalledApps,
+                      icon: const Icon(Icons.apps, size: 18),
+                      label: const Text('Sync Apps'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextField(

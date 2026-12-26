@@ -3,7 +3,9 @@ package com.focushq.focus_hq
 import android.app.AppOpsManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
+import java.util.Calendar
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -91,6 +93,12 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         downloadAndInstall(urlStr, result)
+                    }
+                    "getRealAppUsage" -> {
+                        result.success(queryTodayAppUsage())
+                    }
+                    "getInstalledApps" -> {
+                        result.success(queryInstalledLauncherApps())
                     }
                     else -> result.notImplemented()
                 }
@@ -226,5 +234,64 @@ class MainActivity : FlutterActivity() {
             "enabled_notification_listeners"
         ) ?: return false
         return enabled.contains(packageName)
+    }
+
+    private fun queryTodayAppUsage(): List<Map<String, Any>> {
+        if (!hasUsageStatsPermission()) return emptyList()
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val stats = usm.queryUsageStats(
+            UsageStatsManager.INTERVAL_DAILY,
+            cal.timeInMillis,
+            System.currentTimeMillis()
+        ) ?: return emptyList()
+
+        val pm = packageManager
+        val aggregated = mutableMapOf<String, Long>()
+        for (s in stats) {
+            if (s.totalTimeInForeground >= 60_000L && s.packageName != packageName) {
+                aggregated[s.packageName] = (aggregated[s.packageName] ?: 0L) + s.totalTimeInForeground
+            }
+        }
+
+        return aggregated.entries
+            .sortedByDescending { it.value }
+            .take(25)
+            .map { (pkg, ms) ->
+                val label = try {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    pm.getApplicationLabel(info).toString()
+                } catch (_: Exception) {
+                    pkg
+                }
+                mapOf(
+                    "packageName" to pkg,
+                    "displayName" to label,
+                    "usageMinutes" to (ms / 60_000L).toInt(),
+                )
+            }
+    }
+
+    private fun queryInstalledLauncherApps(): List<Map<String, String>> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolved = pm.queryIntentActivities(intent, 0)
+        return resolved
+            .mapNotNull { ri ->
+                val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                if (pkg == packageName) return@mapNotNull null
+                val label = ri.loadLabel(pm).toString()
+                mapOf("packageName" to pkg, "displayName" to label)
+            }
+            .distinctBy { it["packageName"] }
+            .sortedBy { it["displayName"]?.lowercase() }
+            .take(60)
     }
 }

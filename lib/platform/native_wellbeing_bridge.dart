@@ -104,4 +104,48 @@ class NativeWellbeingBridge {
       // Ignored in test/web environments
     }
   }
+
+  Future<List<AppUsageSummary>> getRealAppUsage() async {
+    if (kIsWeb) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('getRealAppUsage');
+      if (raw == null) return const [];
+      return raw.map((item) {
+        final m = Map<String, dynamic>.from(item as Map);
+        return AppUsageSummary(
+          packageOrToken: (m['packageName'] as String?) ?? '',
+          displayName: (m['displayName'] as String?) ?? 'App',
+          category: 'Device Usage',
+          usageMinutes: (m['usageMinutes'] as num?)?.toInt() ?? 0,
+          launchCount: 0,
+          blockedAttempts: 0,
+          isVerifiedMeasurement: true,
+        );
+      }).toList();
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  Future<List<AppRestriction>> getInstalledApps() async {
+    if (kIsWeb) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('getInstalledApps');
+      if (raw == null) return const [];
+      return raw.map((item) {
+        final m = Map<String, dynamic>.from(item as Map);
+        final pkg = (m['packageName'] as String?) ?? '';
+        final name = (m['displayName'] as String?) ?? pkg;
+        return AppRestriction(
+          id: 'app_$pkg',
+          packageOrToken: pkg,
+          displayName: name,
+          category: 'Installed',
+          isBlocked: false,
+        );
+      }).toList();
+    } on MissingPluginException {
+      return const [];
+    }
+  }
 }

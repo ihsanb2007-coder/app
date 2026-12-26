@@ -60,15 +60,38 @@ class AnalyticsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'App Usage Breakdown',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'App Usage Breakdown',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: state.permissionHealth.usageAccessGranted
+                          ? state.refreshRealUsage
+                          : () => state.openPermissionSettings('usage'),
+                      icon: Icon(
+                        state.permissionHealth.usageAccessGranted
+                            ? Icons.refresh
+                            : Icons.settings_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        state.permissionHealth.usageAccessGranted
+                            ? 'Refresh'
+                            : 'Grant Access',
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'On Android/iOS, verified OS usage stats replace placeholder telemetry once Usage Access / Screen Time is granted.',
+                  state.permissionHealth.usageAccessGranted
+                      ? 'Showing real today\'s device foreground usage from Android UsageStatsManager.'
+                      : 'Grant Usage Access in Android Settings to view your real phone app usage.',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: AppColors.slate500,
                   ),

@@ -133,6 +133,10 @@ class AppState extends ChangeNotifier {
     }
 
     _permissionHealth = await _bridge.checkPermissionHealth();
+    _syncNativeRules();
+    if (_permissionHealth.usageAccessGranted) {
+      await refreshRealUsage();
+    }
 
     // Recover interrupted active session deterministically
     if (_activeSession != null &&
@@ -684,6 +688,31 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshPermissions() async {
     _permissionHealth = await _bridge.checkPermissionHealth();
+    if (_permissionHealth.usageAccessGranted) {
+      await refreshRealUsage();
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshRealUsage() async {
+    final real = await _bridge.getRealAppUsage();
+    if (real.isNotEmpty) {
+      _usageSummaries = real;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncInstalledApps() async {
+    final installed = await _bridge.getInstalledApps();
+    if (installed.isEmpty) return;
+    final existingByPkg = {
+      for (final a in _appRestrictions) a.packageOrToken: a,
+    };
+    for (final app in installed) {
+      existingByPkg.putIfAbsent(app.packageOrToken, () => app);
+    }
+    _appRestrictions = existingByPkg.values.toList();
+    _persist();
     notifyListeners();
   }
 
