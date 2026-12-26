@@ -23,7 +23,7 @@ class AppUpdaterService {
 
   final http.Client _client;
 
-  static const String currentVersion = '1.0.0-b3';
+  static const String currentVersion = '1.0.0-b4';
   static const String _latestReleaseApi =
       'https://api.github.com/repos/ihsanb2007-coder/app/releases/latest';
   static const MethodChannel _channel = MethodChannel(

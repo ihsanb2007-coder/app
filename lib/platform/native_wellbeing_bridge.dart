@@ -82,6 +82,11 @@ class NativeWellbeingBridge {
             .where((w) => w.isEnabled && w.ruleType == WebsiteRuleType.denylist)
             .map((w) => w.domainOrKeyword)
             .toList(),
+        'dailyLimits': {
+          for (final a in apps)
+            if (a.dailyLimitMinutes != null)
+              a.packageOrToken: a.dailyLimitMinutes!,
+        },
       });
       return ok ?? false;
     } on MissingPluginException {

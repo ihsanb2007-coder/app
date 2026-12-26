@@ -435,10 +435,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _syncNativeRules() {
+    _bridge.applyBlockingRules(
+      mode: _activeMode,
+      apps: _appRestrictions,
+      websites: _websiteRules,
+      strictMode: _strictModeEnabled,
+    );
+  }
+
   void toggleAppBlock(String id) {
     _appRestrictions = _appRestrictions
         .map((a) => a.id == id ? a.copyWith(isBlocked: !a.isBlocked) : a)
         .toList();
+    _syncNativeRules();
     _persist();
     notifyListeners();
   }
@@ -451,6 +461,7 @@ class AppState extends ChangeNotifier {
               : a,
         )
         .toList();
+    _syncNativeRules();
     _persist();
     notifyListeners();
   }
@@ -467,6 +478,7 @@ class AppState extends ChangeNotifier {
         category: 'Custom',
       ),
     );
+    _syncNativeRules();
     _persist();
     notifyListeners();
   }
@@ -475,6 +487,7 @@ class AppState extends ChangeNotifier {
     _websiteRules = _websiteRules
         .map((w) => w.id == id ? w.copyWith(isEnabled: !w.isEnabled) : w)
         .toList();
+    _syncNativeRules();
     _persist();
     notifyListeners();
   }
