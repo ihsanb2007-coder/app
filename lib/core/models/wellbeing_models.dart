@@ -529,3 +529,86 @@ class AiRecommendation {
   final String summary;
   final int? suggestedMinutes;
 }
+
+class McpServerConfig {
+  const McpServerConfig({
+    required this.id,
+    required this.name,
+    required this.endpointUrl,
+    this.isEnabled = true,
+    this.lastStatus = 'Not tested',
+  });
+
+  final String id;
+  final String name;
+  final String endpointUrl;
+  final bool isEnabled;
+  final String lastStatus;
+
+  McpServerConfig copyWith({bool? isEnabled, String? lastStatus}) {
+    return McpServerConfig(
+      id: id,
+      name: name,
+      endpointUrl: endpointUrl,
+      isEnabled: isEnabled ?? this.isEnabled,
+      lastStatus: lastStatus ?? this.lastStatus,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'endpointUrl': endpointUrl,
+    'isEnabled': isEnabled,
+    'lastStatus': lastStatus,
+  };
+
+  factory McpServerConfig.fromJson(Map<String, dynamic> json) {
+    return McpServerConfig(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      endpointUrl: json['endpointUrl'] as String,
+      isEnabled: (json['isEnabled'] as bool?) ?? true,
+      lastStatus: (json['lastStatus'] as String?) ?? 'Not tested',
+    );
+  }
+}
+
+class ExternalConnector {
+  const ExternalConnector({
+    required this.id,
+    required this.name,
+    required this.description,
+    this.isConnected = false,
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final bool isConnected;
+
+  ExternalConnector copyWith({bool? isConnected}) {
+    return ExternalConnector(
+      id: id,
+      name: name,
+      description: description,
+      isConnected: isConnected ?? this.isConnected,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'description': description,
+    'isConnected': isConnected,
+  };
+
+  factory ExternalConnector.fromJson(Map<String, dynamic> json) {
+    return ExternalConnector(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      description: json['description'] as String,
+      isConnected: (json['isConnected'] as bool?) ?? false,
+    );
+  }
+}

@@ -116,8 +116,43 @@ class _BlockerScreenState extends State<BlockerScreen> {
                           app.displayName,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        subtitle: Text(
-                          '${app.category} • Daily limit: ${app.dailyLimitMinutes ?? 'None'}m',
+                        subtitle: Row(
+                          children: [
+                            Text('${app.category} • Limit: '),
+                            DropdownButton<int?>(
+                              value: app.dailyLimitMinutes,
+                              isDense: true,
+                              underline: const SizedBox.shrink(),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: null,
+                                  child: Text('None'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 15,
+                                  child: Text('15m/day'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 20,
+                                  child: Text('20m/day'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 30,
+                                  child: Text('30m/day'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 45,
+                                  child: Text('45m/day'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 60,
+                                  child: Text('60m/day'),
+                                ),
+                              ],
+                              onChanged: (v) =>
+                                  widget.state.updateAppDailyLimit(app.id, v),
+                            ),
+                          ],
                         ),
                         trailing: Switch(
                           value: app.isBlocked,

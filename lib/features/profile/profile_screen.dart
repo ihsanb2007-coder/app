@@ -228,8 +228,208 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
+        _GamificationCard(state: state),
+        const SizedBox(height: AppSpacing.md),
+        _IntegrationsCard(state: state),
+        const SizedBox(height: AppSpacing.md),
         const _AppUpdatesCard(),
       ],
+    );
+  }
+}
+
+class _GamificationCard extends StatelessWidget {
+  const _GamificationCard({required this.state});
+
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final xpInLevel = state.totalXp % 500;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Achievements & Level',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'Level ${state.currentLevel} • $xpInLevel/500 XP',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.indigo,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: xpInLevel / 500.0,
+                minHeight: 8,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: state.unlockedBadges
+                  .map(
+                    (b) => Chip(
+                      avatar: const Icon(
+                        Icons.workspace_premium_outlined,
+                        size: 16,
+                        color: AppColors.amber,
+                      ),
+                      label: Text(b, style: const TextStyle(fontSize: 12)),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IntegrationsCard extends StatefulWidget {
+  const _IntegrationsCard({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_IntegrationsCard> createState() => _IntegrationsCardState();
+}
+
+class _IntegrationsCardState extends State<_IntegrationsCard> {
+  final _nameController = TextEditingController();
+  final _urlController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _showAddMcpDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connect MCP Server'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: 'Server Name'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _urlController,
+              decoration: const InputDecoration(
+                labelText: 'MCP Endpoint URL',
+                hintText: 'https://your-mcp-server/mcp',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              widget.state.addMcpServer(
+                _nameController.text,
+                _urlController.text,
+              );
+              _nameController.clear();
+              _urlController.clear();
+              Navigator.pop(ctx);
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'MCP & App Integrations',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _showAddMcpDialog,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Add MCP'),
+                ),
+              ],
+            ),
+            ...widget.state.mcpServers.map(
+              (m) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.hub_outlined,
+                  color: AppColors.indigo,
+                ),
+                title: Text(m.name),
+                subtitle: Text('${m.endpointUrl}\nStatus: ${m.lastStatus}'),
+                isThreeLine: true,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () => widget.state.testMcpServer(m.id),
+                      child: const Text('Test'),
+                    ),
+                    Switch(
+                      value: m.isEnabled,
+                      onChanged: (_) => widget.state.toggleMcpServer(m.id),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(),
+            ...widget.state.externalConnectors.map(
+              (c) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(c.name),
+                subtitle: Text(c.description),
+                value: c.isConnected,
+                onChanged: (_) => widget.state.toggleConnector(c.id),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -246,6 +446,7 @@ class _AppUpdatesCardState extends State<_AppUpdatesCard> {
   bool _checking = false;
   bool _installing = false;
   AppUpdateInfo? _info;
+  AppUpdateProgress? _progress;
   String? _statusMessage;
 
   Future<void> _check() async {
@@ -267,14 +468,35 @@ class _AppUpdatesCardState extends State<_AppUpdatesCard> {
   Future<void> _install() async {
     final url = _info?.apkDownloadUrl;
     if (url == null) return;
-    setState(() => _installing = true);
+    setState(() {
+      _installing = true;
+      _progress = const AppUpdateProgress(
+        progress: 0,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        status: 'downloading',
+      );
+      _statusMessage = 'Downloading update in background...';
+    });
+
+    final sub = _updater.progressStream.listen((p) {
+      if (!mounted) return;
+      setState(() {
+        _progress = p;
+        _statusMessage = p.status == 'installing'
+            ? 'Download complete (100%). Launching installer...'
+            : 'Downloading... ${p.progress}% (${p.formattedMb})';
+      });
+    });
+
     final ok = await _updater.downloadAndInstallApk(url);
+    await sub.cancel();
     if (!mounted) return;
     setState(() {
       _installing = false;
-      _statusMessage = ok
-          ? 'Installer launched!'
-          : 'Allow "Install unknown apps" in Settings and tap Update again.';
+      if (!ok) {
+        _statusMessage = 'Allow "Install unknown apps" in Settings and tap Install Update again.';
+      }
     });
   }
 
@@ -308,12 +530,24 @@ class _AppUpdatesCardState extends State<_AppUpdatesCard> {
               const SizedBox(height: AppSpacing.xs),
               Text(_statusMessage!, style: theme.textTheme.bodySmall),
             ],
+            if (_installing && _progress != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: _progress!.progress > 0
+                      ? _progress!.progress / 100.0
+                      : null,
+                  minHeight: 8,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,
               children: [
                 FilledButton.icon(
-                  onPressed: _checking ? null : _check,
+                  onPressed: _checking || _installing ? null : _check,
                   icon: const Icon(Icons.system_update_outlined),
                   label: Text(_checking ? 'Checking...' : 'Check for Updates'),
                 ),
@@ -322,7 +556,9 @@ class _AppUpdatesCardState extends State<_AppUpdatesCard> {
                     onPressed: _installing ? null : _install,
                     icon: const Icon(Icons.download_for_offline_outlined),
                     label: Text(
-                      _installing ? 'Downloading...' : 'Install Update',
+                      _installing
+                          ? '${_progress?.progress ?? 0}%'
+                          : 'Install Update',
                     ),
                   ),
               ],

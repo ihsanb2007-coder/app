@@ -193,7 +193,95 @@ class _PlannerScreenState extends State<PlannerScreen> {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        const _BreathingCard(),
       ],
+    );
+  }
+}
+
+class _BreathingCard extends StatefulWidget {
+  const _BreathingCard();
+
+  @override
+  State<_BreathingCard> createState() => _BreathingCardState();
+}
+
+class _BreathingCardState extends State<_BreathingCard> {
+  static const _phases = [
+    'Inhale (4s)',
+    'Hold (4s)',
+    'Exhale (4s)',
+    'Hold (4s)',
+  ];
+  bool _running = false;
+  int _phaseIndex = 0;
+  int _sec = 4;
+
+  Future<void> _toggle() async {
+    setState(() => _running = !_running);
+    while (_running && mounted) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted || !_running) break;
+      setState(() {
+        if (_sec > 1) {
+          _sec--;
+        } else {
+          _sec = 4;
+          _phaseIndex = (_phaseIndex + 1) % _phases.length;
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _running = false;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.self_improvement_outlined,
+              size: 32,
+              color: AppColors.emerald,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Mindful Box Breathing',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    _running
+                        ? '${_phases[_phaseIndex]} • $_sec s'
+                        : '4-4-4-4 calm reset before deep work',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.slate500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.tonal(
+              onPressed: _toggle,
+              child: Text(_running ? 'Stop' : 'Start'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

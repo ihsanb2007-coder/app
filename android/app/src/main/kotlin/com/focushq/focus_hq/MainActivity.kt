@@ -1,15 +1,19 @@
 package com.focushq.focus_hq
 
 import android.app.AppOpsManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.net.HttpURLConnection
@@ -17,9 +21,23 @@ import java.net.URL
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.focushq.app/wellbeing"
+    private val progressChannelName = "com.focushq.app/update_progress"
+    private var progressSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, progressChannelName)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    progressSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    progressSink = null
+                }
+            })
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -79,6 +97,19 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private fun emitProgress(progress: Int, downloadedBytes: Long, totalBytes: Long, status: String) {
+        runOnUiThread {
+            progressSink?.success(
+                mapOf(
+                    "progress" to progress,
+                    "downloadedBytes" to downloadedBytes,
+                    "totalBytes" to totalBytes,
+                    "status" to status,
+                )
+            )
+        }
+    }
+
     private fun downloadAndInstall(urlStr: String, result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             val intent = Intent(
@@ -90,21 +121,64 @@ class MainActivity : FlutterActivity() {
             return
         }
 
+        val notifManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "focushq_updates"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            notifManager.createNotificationChannel(channel)
+        }
+
         Thread {
             try {
+                emitProgress(0, 0L, 0L, "downloading")
                 val url = URL(urlStr)
                 val conn = url.openConnection() as HttpURLConnection
                 conn.instanceFollowRedirects = true
                 conn.connectTimeout = 15000
-                conn.readTimeout = 30000
+                conn.readTimeout = 60000
                 conn.connect()
 
+                val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    conn.contentLengthLong
+                } else {
+                    conn.contentLength.toLong()
+                }
+
                 val outFile = File(cacheDir, "focushq-update.apk")
+                val buffer = ByteArray(16 * 1024)
+                var downloaded = 0L
+                var lastPct = -1
+
                 conn.inputStream.use { input ->
                     outFile.outputStream().use { output ->
-                        input.copyTo(output)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val pct = if (totalBytes > 0) ((downloaded * 100) / totalBytes).toInt().coerceIn(0, 100) else 0
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                emitProgress(pct, downloaded, totalBytes, "downloading")
+                                val notif = NotificationCompat.Builder(this, channelId)
+                                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                                    .setContentTitle("Downloading FOCUS HQ Update")
+                                    .setContentText("$pct% complete")
+                                    .setProgress(100, pct, totalBytes <= 0)
+                                    .setOngoing(true)
+                                    .build()
+                                notifManager.notify(4001, notif)
+                            }
+                        }
                     }
                 }
+
+                notifManager.cancel(4001)
+                emitProgress(100, downloaded, totalBytes, "installing")
 
                 val apkUri = FileProvider.getUriForFile(
                     this,
@@ -121,6 +195,8 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
             } catch (_: Exception) {
+                notifManager.cancel(4001)
+                emitProgress(0, 0L, 0L, "error")
                 runOnUiThread { result.success(false) }
             }
         }.start()

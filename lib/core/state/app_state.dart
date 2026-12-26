@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../platform/native_wellbeing_bridge.dart';
 import '../models/wellbeing_models.dart';
+import '../services/mcp_connector_service.dart';
 import '../services/wellbeing_engine.dart';
 
 class AppState extends ChangeNotifier {
@@ -97,6 +98,26 @@ class AppState extends ChangeNotifier {
 
   String _focusSound = 'Rain (Lo-Fi)';
   String get focusSound => _focusSound;
+
+  final McpConnectorService _mcpService = McpConnectorService();
+
+  List<McpServerConfig> _mcpServers = [];
+  List<McpServerConfig> get mcpServers => List.unmodifiable(_mcpServers);
+
+  List<ExternalConnector> _externalConnectors = [];
+  List<ExternalConnector> get externalConnectors =>
+      List.unmodifiable(_externalConnectors);
+
+  List<String> get unlockedBadges {
+    final badges = <String>['Early Adopter'];
+    if (_sessionHistory.any((s) => s.status == SessionStatus.completed)) {
+      badges.add('First Focus Complete');
+    }
+    if (_currentStreak >= 3) badges.add('3-Day Streak');
+    if (_totalXp >= 200) badges.add('Deep Worker');
+    if (_moodEntries.isNotEmpty) badges.add('Mindful Check-in');
+    return badges;
+  }
 
   final List<String> _auditLog = [];
   List<String> get auditLog => List.unmodifiable(_auditLog);
@@ -271,6 +292,38 @@ class AppState extends ChangeNotifier {
         inviteCode: 'CALM-819',
         activeMembers: 8,
         isPublic: true,
+      ),
+    ];
+
+    _mcpServers = [
+      const McpServerConfig(
+        id: 'mcp_local',
+        name: 'Local MCP Bridge',
+        endpointUrl: 'http://127.0.0.1:3333/mcp',
+        isEnabled: false,
+      ),
+    ];
+
+    _externalConnectors = [
+      const ExternalConnector(
+        id: 'conn_gcal',
+        name: 'Google Calendar',
+        description: 'Sync study blocks & auto-activate Focus Mode',
+      ),
+      const ExternalConnector(
+        id: 'conn_notion',
+        name: 'Notion Tasks',
+        description: 'Import study tasks into FOCUS HQ Planner',
+      ),
+      const ExternalConnector(
+        id: 'conn_linear',
+        name: 'Linear',
+        description: 'Track deep-work sessions against assigned issues',
+      ),
+      const ExternalConnector(
+        id: 'conn_slack',
+        name: 'Slack / Discord Status',
+        description: 'Auto-set Do Not Disturb during active sessions',
       ),
     ];
   }
@@ -449,6 +502,68 @@ class AppState extends ChangeNotifier {
         .map((a) => a.id == id ? a.copyWith(isBlocked: !a.isBlocked) : a)
         .toList();
     _syncNativeRules();
+    _persist();
+    notifyListeners();
+  }
+
+  void updateAppDailyLimit(String id, int? minutes) {
+    _appRestrictions = _appRestrictions
+        .map(
+          (a) => a.id == id
+              ? AppRestriction(
+                  id: a.id,
+                  packageOrToken: a.packageOrToken,
+                  displayName: a.displayName,
+                  category: a.category,
+                  isBlocked: a.isBlocked,
+                  dailyLimitMinutes: minutes,
+                  weeklyLimitMinutes: a.weeklyLimitMinutes,
+                  blockReelsShorts: a.blockReelsShorts,
+                  weekdayOnly: a.weekdayOnly,
+                  weekendOnly: a.weekendOnly,
+                )
+              : a,
+        )
+        .toList();
+    _syncNativeRules();
+    _persist();
+    notifyListeners();
+  }
+
+  void addMcpServer(String name, String endpointUrl) {
+    if (name.trim().isEmpty || endpointUrl.trim().isEmpty) return;
+    _mcpServers.add(
+      McpServerConfig(
+        id: _uuid.v4(),
+        name: name.trim(),
+        endpointUrl: endpointUrl.trim(),
+      ),
+    );
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleMcpServer(String id) {
+    _mcpServers = _mcpServers
+        .map((m) => m.id == id ? m.copyWith(isEnabled: !m.isEnabled) : m)
+        .toList();
+    _persist();
+    notifyListeners();
+  }
+
+  Future<void> testMcpServer(String id) async {
+    final idx = _mcpServers.indexWhere((m) => m.id == id);
+    if (idx == -1) return;
+    final res = await _mcpService.testMcpEndpoint(_mcpServers[idx].endpointUrl);
+    _mcpServers[idx] = _mcpServers[idx].copyWith(lastStatus: res.message);
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleConnector(String id) {
+    _externalConnectors = _externalConnectors
+        .map((c) => c.id == id ? c.copyWith(isConnected: !c.isConnected) : c)
+        .toList();
     _persist();
     notifyListeners();
   }
