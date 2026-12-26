@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">FOCUS HQ uses Accessibility solely on-device to detect and block user-selected distracting apps and Reels/Shorts feeds during focus sessions. No screen data leaves your device.</string>
+</resources>
