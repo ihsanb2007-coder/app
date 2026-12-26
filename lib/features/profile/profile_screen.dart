@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/services/app_updater_service.dart';
 import '../../core/state/app_state.dart';
 import '../../core/theme/app_theme.dart';
+import '../auth/auth_onboarding_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, required this.state});
@@ -26,6 +27,18 @@ class ProfileScreen extends StatelessWidget {
             ),
             subtitle: Text(
               'Level ${state.currentLevel} • ${state.totalXp} XP • ${state.currentStreak} day streak',
+            ),
+            trailing: TextButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => AuthAccountDialog(
+                    currentDisplayName: state.displayName,
+                    onSignedIn: state.setAccountProfile,
+                  ),
+                );
+              },
+              child: const Text('Account'),
             ),
           ),
         ),

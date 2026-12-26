@@ -338,6 +338,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAccountProfile(String displayName, String? email) {
+    _displayName = displayName.trim().isEmpty
+        ? _displayName
+        : displayName.trim();
+    _persist();
+    notifyListeners();
+  }
+
   void setBlockingMode(BlockingModeType mode) {
     _activeMode = mode;
     _strictModeEnabled = mode == BlockingModeType.strict;

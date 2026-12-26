@@ -28,7 +28,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
-          flutter test test/wellbeing_engine_test.dart
+          flutter test test/wellbeing_engine_test.dart test/sync_and_security_test.dart
 
       - name: Decode release signing keystore
         env:
