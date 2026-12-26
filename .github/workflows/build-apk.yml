@@ -30,16 +30,28 @@ jobs:
           flutter analyze
           flutter test test/wellbeing_engine_test.dart
 
-      - name: Build Android APK
+      - name: Decode release signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/focushq-release.jks
+
+      - name: Build signed Android Release APK
+        env:
+          ANDROID_KEYSTORE_PATH: /tmp/focushq-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           flutter build apk --release --build-number=${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk focus-hq-v1.0.0+${{ github.run_number }}.apk
+          cp build/app/outputs/flutter-apk/app-release.apk focus-hq-v1.0.0-b${{ github.run_number }}.apk
+          rm -f /tmp/focushq-release.jks
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0+${{ github.run_number }}
-          name: FOCUS HQ v1.0.0+${{ github.run_number }}
-          body: Automated build from commit ${{ github.sha }}
-          files: focus-hq-v1.0.0+${{ github.run_number }}.apk
+          tag_name: v1.0.0-b${{ github.run_number }}
+          name: FOCUS HQ v1.0.0 (Build ${{ github.run_number }})
+          body: Signed release APK from commit ${{ github.sha }}
+          files: focus-hq-v1.0.0-b${{ github.run_number }}.apk
           make_latest: true
