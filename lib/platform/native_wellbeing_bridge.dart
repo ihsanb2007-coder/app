@@ -35,6 +35,10 @@ class NativeWellbeingBridge {
               (result['accessibilityOrScreenTimeGranted'] as bool?) ?? false,
           overlayOrShieldSupported:
               (result['overlayOrShieldSupported'] as bool?) ?? false,
+          overlayGranted: (result['overlayGranted'] as bool?) ?? false,
+          batteryOptimizationExempt:
+              (result['batteryOptimizationExempt'] as bool?) ?? false,
+          deviceAdminEnabled: (result['deviceAdminEnabled'] as bool?) ?? false,
           notificationTriageSupported:
               (result['notificationTriageSupported'] as bool?) ?? false,
           notificationTriageGranted:

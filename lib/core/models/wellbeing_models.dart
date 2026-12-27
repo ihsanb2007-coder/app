@@ -492,6 +492,9 @@ class PermissionHealth {
     required this.usageAccessGranted,
     required this.accessibilityOrScreenTimeGranted,
     required this.overlayOrShieldSupported,
+    this.overlayGranted = false,
+    this.batteryOptimizationExempt = false,
+    this.deviceAdminEnabled = false,
     required this.notificationTriageSupported,
     required this.notificationTriageGranted,
     required this.reelsFeedBlockingSupported,
@@ -501,15 +504,20 @@ class PermissionHealth {
   final bool usageAccessGranted;
   final bool accessibilityOrScreenTimeGranted;
   final bool overlayOrShieldSupported;
+  final bool overlayGranted;
+  final bool batteryOptimizationExempt;
+  final bool deviceAdminEnabled;
   final bool notificationTriageSupported;
   final bool notificationTriageGranted;
   final bool reelsFeedBlockingSupported;
 
   int get healthScore {
     int score = 0;
-    if (usageAccessGranted) score += 35;
-    if (accessibilityOrScreenTimeGranted) score += 45;
-    if (!notificationTriageSupported || notificationTriageGranted) score += 20;
+    if (usageAccessGranted) score += 25;
+    if (accessibilityOrScreenTimeGranted) score += 30;
+    if (!overlayOrShieldSupported || overlayGranted) score += 20;
+    if (!reelsFeedBlockingSupported || batteryOptimizationExempt) score += 15;
+    if (!reelsFeedBlockingSupported || deviceAdminEnabled) score += 10;
     return score;
   }
 }

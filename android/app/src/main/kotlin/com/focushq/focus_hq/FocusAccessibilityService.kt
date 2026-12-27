@@ -4,15 +4,26 @@ import android.accessibilityservice.AccessibilityService
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import java.util.Calendar
 
 /**
- * Policy-compliant AccessibilityService for user-authorized app detection,
- * warning overlays, daily UsageStats quota enforcement, browser domain blocking,
- * and YouTube Shorts / Instagram Reels detection.
+ * Policy-compliant AccessibilityService for user-authorized app blocking,
+ * daily UsageStats quota enforcement, browser domain blocking, Reels/Shorts blocking,
+ * and System Alert Window full-screen overlays.
  * Runs 100% locally in memory; no screen text leaves the device.
  */
 class FocusAccessibilityService : AccessibilityService() {
@@ -20,14 +31,14 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastTriggerMs = 0L
     private var lastToastPkg = ""
     private var lastToastMs = 0L
+    private var overlayView: View? = null
 
     private val emergencyPackages = setOf(
         "com.android.dialer",
         "com.google.android.dialer",
         "com.android.emergency",
         "com.focushq.focus_hq",
-        "com.android.systemui",
-        "com.android.settings"
+        "com.android.systemui"
     )
 
     private val monitoredSocialPackages = mapOf(
@@ -49,6 +60,27 @@ class FocusAccessibilityService : AccessibilityService() {
         if (emergencyPackages.contains(pkg)) return
 
         val prefs = getSharedPreferences("focushq_rules", Context.MODE_PRIVATE)
+        val strictMode = prefs.getBoolean("strict_mode", false)
+
+        // Strict Mode guard: warn/block Settings uninstall/force-stop screen for FOCUS HQ
+        if (strictMode && pkg == "com.android.settings") {
+            val root = rootInActiveWindow
+            if (root != null &&
+                root.findAccessibilityNodeInfosByText("FOCUS HQ").isNotEmpty() &&
+                (root.findAccessibilityNodeInfosByText("Uninstall").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByText("Force stop").isNotEmpty())
+            ) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                showBlockScreen(
+                    title = "Strict Mode Active",
+                    message = "FOCUS HQ cannot be stopped or uninstalled while a Strict Mode session is active."
+                )
+                return
+            }
+        }
+
+        if (pkg == "com.android.settings") return
+
         val blockedPackages = prefs.getStringSet("blocked_packages", emptySet()) ?: emptySet()
         val reelsBlockedPackages = prefs.getStringSet("reels_blocked_packages", emptySet()) ?: emptySet()
         val deniedDomains = prefs.getStringSet("denied_domains", emptySet()) ?: emptySet()
@@ -75,7 +107,7 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 3. Gentle warning toast when opening monitored apps with an active limit or Reels guard
+        // 3. Gentle warning toast when opening monitored apps
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             monitoredSocialPackages.containsKey(pkg)
         ) {
@@ -126,12 +158,108 @@ class FocusAccessibilityService : AccessibilityService() {
         if (now - lastTriggerMs < 1500L) return
         lastTriggerMs = now
 
-        val intent = Intent(this, BlockOverlayActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("title", title)
-            putExtra("message", message)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+            showSystemOverlay(title, message)
+        } else {
+            val intent = Intent(this, BlockOverlayActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra("title", title)
+                putExtra("message", message)
+            }
+            startActivity(intent)
         }
-        startActivity(intent)
+    }
+
+    private fun showSystemOverlay(titleText: String, messageText: String) {
+        removeOverlay()
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT
+        )
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#F50B0F19"))
+            setPadding(64, 64, 64, 64)
+        }
+
+        val badge = TextView(this).apply {
+            text = "FOCUS HQ • SYSTEM OVERLAY"
+            setTextColor(Color.parseColor("#818CF8"))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+
+        val title = TextView(this).apply {
+            text = titleText
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 16)
+        }
+
+        val message = TextView(this).apply {
+            text = messageText
+            setTextColor(Color.parseColor("#D1D5DB"))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 48)
+        }
+
+        val backBtn = Button(this).apply {
+            text = "Return to Focus"
+            setBackgroundColor(Color.parseColor("#4F46E5"))
+            setTextColor(Color.WHITE)
+            setPadding(48, 24, 48, 24)
+            setOnClickListener {
+                removeOverlay()
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+        }
+
+        container.addView(badge)
+        container.addView(title)
+        container.addView(message)
+        container.addView(backBtn)
+
+        try {
+            wm.addView(container, params)
+            overlayView = container
+        } catch (_: Exception) {
+            // Fallback to Activity if WindowManager rejects
+            val intent = Intent(this, BlockOverlayActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra("title", titleText)
+                putExtra("message", messageText)
+            }
+            startActivity(intent)
+        }
+    }
+
+    private fun removeOverlay() {
+        val view = overlayView ?: return
+        try {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            wm.removeView(view)
+        } catch (_: Exception) {
+        } finally {
+            overlayView = null
+        }
     }
 
     private fun getTodayUsageMinutes(pkg: String): Int {
@@ -156,7 +284,6 @@ class FocusAccessibilityService : AccessibilityService() {
         root: AccessibilityNodeInfo,
         event: AccessibilityEvent
     ): Boolean {
-        // Check if user tapped a Shorts / Reels tab or button directly
         val eventText = event.text.joinToString(" ").lowercase()
         val eventDesc = event.contentDescription?.toString()?.lowercase() ?: ""
         if (pkg == "com.google.android.youtube" &&
@@ -170,7 +297,6 @@ class FocusAccessibilityService : AccessibilityService() {
             return true
         }
 
-        // Check active player view IDs
         val viewIds = when (pkg) {
             "com.google.android.youtube" -> listOf(
                 "com.google.android.youtube:id/reel_recycler",
@@ -182,14 +308,15 @@ class FocusAccessibilityService : AccessibilityService() {
             )
             else -> emptyList()
         }
-        if (viewIds.any { root.findAccessibilityNodeInfosByViewId(it).isNotEmpty() }) {
-            return true
-        }
+        return viewIds.any { root.findAccessibilityNodeInfosByViewId(it).isNotEmpty() }
+    }
 
-        return false
+    override fun onDestroy() {
+        removeOverlay()
+        super.onDestroy()
     }
 
     override fun onInterrupt() {
-        // No-op
+        removeOverlay()
     }
 }

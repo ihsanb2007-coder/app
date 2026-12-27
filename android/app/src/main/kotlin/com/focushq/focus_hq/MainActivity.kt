@@ -3,12 +3,14 @@ package com.focushq.focus_hq
 import android.app.AppOpsManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
+import android.content.ComponentName
 import android.content.Context
-import java.util.Calendar
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -20,6 +22,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.focushq.app/wellbeing"
@@ -50,6 +53,9 @@ class MainActivity : FlutterActivity() {
                                 "usageAccessGranted" to hasUsageStatsPermission(),
                                 "accessibilityOrScreenTimeGranted" to isAccessibilityEnabled(),
                                 "overlayOrShieldSupported" to true,
+                                "overlayGranted" to hasOverlayPermission(),
+                                "batteryOptimizationExempt" to isBatteryOptimizationExempt(),
+                                "deviceAdminEnabled" to isDeviceAdminEnabled(),
                                 "notificationTriageSupported" to true,
                                 "notificationTriageGranted" to isNotificationListenerEnabled(),
                                 "reelsFeedBlockingSupported" to true,
@@ -73,17 +79,59 @@ class MainActivity : FlutterActivity() {
                             editor.putInt("limit_$pkg", limit)
                         }
                         editor.apply()
+
+                        val guardIntent = Intent(this, FocusGuardService::class.java)
+                        if (strictMode) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(guardIntent)
+                            } else {
+                                startService(guardIntent)
+                            }
+                        } else {
+                            stopService(guardIntent)
+                        }
                         result.success(true)
                     }
                     "openPermissionSettings" -> {
-                        val type = call.argument<String>("permissionType")
-                        val action = when (type) {
-                            "usage" -> Settings.ACTION_USAGE_ACCESS_SETTINGS
-                            "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
-                            "notification" -> Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                            else -> Settings.ACTION_SETTINGS
+                        when (call.argument<String>("permissionType")) {
+                            "usage" -> startActivity(
+                                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            "accessibility" -> startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            "overlay" -> {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(intent)
+                            }
+                            "battery" -> {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(intent)
+                            }
+                            "device_admin" -> {
+                                val adminComponent = ComponentName(this, FocusDeviceAdminReceiver::class.java)
+                                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                    putExtra(
+                                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                        "Protects FOCUS HQ from being uninstalled during Strict Mode."
+                                    )
+                                }
+                                startActivity(intent)
+                            }
+                            "notification" -> startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            else -> startActivity(
+                                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
                         }
-                        startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(null)
                     }
                     "downloadAndInstallApk" -> {
@@ -234,6 +282,22 @@ class MainActivity : FlutterActivity() {
             "enabled_notification_listeners"
         ) ?: return false
         return enabled.contains(packageName)
+    }
+
+    private fun hasOverlayPermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+    }
+
+    private fun isBatteryOptimizationExempt(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun isDeviceAdminEnabled(): Boolean {
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return false
+        val adminComponent = ComponentName(this, FocusDeviceAdminReceiver::class.java)
+        return dpm.isAdminActive(adminComponent)
     }
 
     private fun queryTodayAppUsage(): List<Map<String, Any>> {

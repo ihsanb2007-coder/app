@@ -119,6 +119,34 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   onTap: () => state.openPermissionSettings('accessibility'),
                 ),
+                if (health.reelsFeedBlockingSupported) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('System Alert Window (Overlay)'),
+                    trailing: Text(
+                      health.overlayGranted ? 'Granted' : 'Needs Setup',
+                    ),
+                    onTap: () => state.openPermissionSettings('overlay'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Battery Optimization Exemption'),
+                    trailing: Text(
+                      health.batteryOptimizationExempt
+                          ? 'Exempted'
+                          : 'Needs Setup',
+                    ),
+                    onTap: () => state.openPermissionSettings('battery'),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Device Admin (Strict Uninstall Guard)'),
+                    trailing: Text(
+                      health.deviceAdminEnabled ? 'Enabled' : 'Optional',
+                    ),
+                    onTap: () => state.openPermissionSettings('device_admin'),
+                  ),
+                ],
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Notification Triage'),

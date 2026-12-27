@@ -81,7 +81,10 @@ class _BlockerScreenState extends State<BlockerScreen> {
                 ),
                 if (health.reelsFeedBlockingSupported &&
                     (!health.accessibilityOrScreenTimeGranted ||
-                        !health.usageAccessGranted)) ...[
+                        !health.usageAccessGranted ||
+                        !health.overlayGranted ||
+                        !health.batteryOptimizationExempt ||
+                        !health.deviceAdminEnabled)) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: AppSpacing.sm,
@@ -93,14 +96,39 @@ class _BlockerScreenState extends State<BlockerScreen> {
                             'accessibility',
                           ),
                           icon: const Icon(Icons.accessibility_new, size: 18),
-                          label: const Text('Enable Accessibility'),
+                          label: const Text('Accessibility'),
                         ),
                       if (!health.usageAccessGranted)
                         FilledButton.tonalIcon(
                           onPressed: () =>
                               widget.state.openPermissionSettings('usage'),
                           icon: const Icon(Icons.query_stats, size: 18),
-                          label: const Text('Enable Usage Access'),
+                          label: const Text('Usage Access'),
+                        ),
+                      if (!health.overlayGranted)
+                        FilledButton.tonalIcon(
+                          onPressed: () =>
+                              widget.state.openPermissionSettings('overlay'),
+                          icon: const Icon(Icons.layers_outlined, size: 18),
+                          label: const Text('Display Overlay'),
+                        ),
+                      if (!health.batteryOptimizationExempt)
+                        FilledButton.tonalIcon(
+                          onPressed: () =>
+                              widget.state.openPermissionSettings('battery'),
+                          icon: const Icon(Icons.battery_saver, size: 18),
+                          label: const Text('Battery Exemption'),
+                        ),
+                      if (!health.deviceAdminEnabled)
+                        FilledButton.tonalIcon(
+                          onPressed: () => widget.state.openPermissionSettings(
+                            'device_admin',
+                          ),
+                          icon: const Icon(
+                            Icons.admin_panel_settings_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Device Admin'),
                         ),
                     ],
                   ),
